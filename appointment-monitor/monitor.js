@@ -3,6 +3,7 @@ import { chromium } from "playwright";
 const URL = "https://denhaag.mijnafspraakmaken.nl/?product=25";
 const START_DATE = "2027-01-25";
 const END_DATE = "2027-04-15";
+const DUTCH_DATE_PATTERN = /(?:maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag),?\s+(\d{1,2})\s+([a-z]+)\s+(20\d{2})/i;
 const topic = process.env.NTFY_TOPIC;
 
 if (!topic) {
@@ -10,7 +11,7 @@ if (!topic) {
 }
 
 function parseDutchDate(text) {
-  const match = text.match(/(?:maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag),?\s+(\d{1,2})\s+([a-z]+)\s+(20\d{2})/i);
+  const match = text.match(DUTCH_DATE_PATTERN);
   if (!match) return null;
 
   const months = {
@@ -31,8 +32,12 @@ try {
   await page.getByRole("button", { name: "Volgende stap" }).click();
   await page.getByRole("textbox", { name: "Dag" }).waitFor({ timeout: 45_000 });
 
-  const bodyText = await page.locator("body").innerText();
-  const dateValue = parseDutchDate(bodyText);
+  const dateText = await page.waitForFunction(
+    (pattern) => document.body.innerText.match(pattern)?.[0] || null,
+    DUTCH_DATE_PATTERN,
+    { timeout: 45_000 }
+  );
+  const dateValue = parseDutchDate(await dateText.jsonValue());
 
   if (!dateValue) {
     throw new Error("Could not read an available date.");
